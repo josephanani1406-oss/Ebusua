@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Chat with @{{ partner.username }} | Ebusua{% endblock %}
+{% block content %}
+<section class="page-width chat-page">
+    <div class="chat-header content-card">
+        <a class="text-link" href="{{ url_for('messages') }}">← Inbox</a>
+        <a class="chat-person" href="{{ url_for('user_profile', username=partner.username) }}">
+            <span class="profile-avatar profile-avatar-small">
+                {% if partner.avatar_path %}<img src="{{ url_for('static', filename=partner.avatar_path) }}" alt="">{% else %}<span>{{ partner.username[0]|upper }}</span>{% endif %}
+            </span>
+            <span><strong>{{ partner.first_name }} {{ partner.last_name }}</strong><small>@{{ partner.username }}</small></span>
+        </a>
+        <a class="button button-outline button-small" href="{{ url_for('user_profile', username=partner.username) }}">Profile</a>
+    </div>
+    <div class="chat-transcript" id="chat-transcript" aria-live="polite">
+        {% for message in messages %}
+            <article class="chat-bubble{% if message.sender_id == g.user.id %} chat-mine{% endif %}">
+                {% if message.sender_id != g.user.id %}<strong>@{{ message.username }}</strong>{% endif %}
+                {% if message.content %}<p>{{ message.content }}</p>{% endif %}
+                {% if message.image_path %}<img class="chat-image" src="{{ url_for('static', filename=message.image_path) }}" alt="Image shared by @{{ message.username }}">{% endif %}
+                <time>{{ message.created_at[:16] }}</time>
+            </article>
+        {% else %}
+            <div class="empty-state chat-empty"><span class="empty-icon">✉</span><h2>Say hello to @{{ partner.username }}</h2><p>This is the start of your conversation.</p></div>
+        {% endfor %}
+    </div>
+    <form class="chat-composer content-card" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <label class="sr-only" for="message-content">Write a message</label>
+        <textarea id="message-content" name="content" rows="2" maxlength="2000" placeholder="Write a message…" data-enter-to-send></textarea>
+        <div class="chat-composer-actions">
+            <label class="attach-button" for="message-image" title="Attach a picture">＋<span>Add photo</span></label>
+            <input class="file-input visually-hidden" id="message-image" name="message_image" type="file" accept="image/jpeg,image/png,image/gif,image/webp" data-file-name>
+            <span class="selected-file" data-file-label></span>
+            <button class="button button-primary" type="submit">Send message <span aria-hidden="true">↗</span></button>
+        </div>
+        <small>Images: JPG, PNG, GIF or WEBP · maximum 8 MB</small>
+    </form>
+</section>
+{% endblock %}

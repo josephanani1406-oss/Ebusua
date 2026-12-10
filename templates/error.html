@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} | Ebusua{% endblock %}
+{% block content %}
+<section class="page-width error-page">
+    <span class="eyebrow">Something needs attention</span>
+    <h1>{{ code }}</h1>
+    <p>{{ message }}</p>
+    <a class="button button-primary" href="{{ url_for('home') }}">Back to Ebusua</a>
+</section>
+{% endblock %}

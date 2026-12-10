@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Find people | Ebusua{% endblock %}
+{% block content %}
+<section class="page-width page-intro">
+    <span class="eyebrow"><span class="status-dot"></span> Meet your neighbours</span>
+    <h1>Find your <span>people.</span></h1>
+    <p>Search by username, name, or community. Add people to your contacts to start a private chat.</p>
+</section>
+<section class="page-width people-page">
+    <form class="search-bar people-search" method="get" action="{{ url_for('people') }}">
+        <label class="sr-only" for="people-search">Search people</label>
+        <input id="people-search" name="search" type="search" value="{{ search }}" placeholder="Try a username, name, or location" required>
+        <button class="button button-primary" type="submit">Search people</button>
+    </form>
+    {% if search %}
+        <p class="search-caption">People matching <strong>{{ search }}</strong></p>
+        <div class="people-grid">
+            {% for person in users %}
+                <article class="content-card person-card">
+                    <a class="profile-avatar" href="{{ url_for('user_profile', username=person.username) }}">
+                        {% if person.avatar_path %}<img src="{{ url_for('static', filename=person.avatar_path) }}" alt="">{% else %}<span>{{ person.username[0]|upper }}</span>{% endif %}
+                    </a>
+                    <div class="person-card-copy">
+                        <a class="person-name" href="{{ url_for('user_profile', username=person.username) }}">{{ person.first_name }} {{ person.last_name }}</a>
+                        <span class="person-username">@{{ person.username }}</span>
+                        {% if person.location %}<span class="person-location">⌖ {{ person.location }}</span>{% endif %}
+                        {% if person.bio %}<p>{{ person.bio|truncate(90) }}</p>{% endif %}
+                    </div>
+                    <a class="button button-outline button-small" href="{{ url_for('user_profile', username=person.username) }}">View profile</a>
+                </article>
+            {% else %}
+                <div class="empty-state"><span class="empty-icon">⌕</span><h2>No people found</h2><p>Try searching by a different name or username.</p></div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="empty-state people-empty"><span class="empty-icon">◎</span><h2>Who are you looking for?</h2><p>Search with a name, username, or place to find people on Ebusua.</p></div>
+    {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}{{ lesson.title }} | Study Mate{% endblock %}
+{% block content %}
+<section class="page-width study-lesson-page" data-study-lesson data-study-subject="{{ lesson.subject }}">
+    <div class="study-lesson-top">
+        <div>
+            <a class="text-link" href="{{ url_for('study_mate.dashboard') }}">← Study Mate dashboard</a>
+            <div class="study-lesson-title">
+                <span class="category-pill">{{ subjects.get(lesson.subject, lesson.subject) }}</span>
+                <h1>{{ lesson.title }}</h1>
+                <p>Learning level: {{ levels.get(lesson.level, lesson.level) }}</p>
+            </div>
+        </div>
+        <div class="study-lesson-actions">
+            <form method="post" action="{{ url_for('study_mate.toggle_saved_lesson', lesson_id=lesson.id) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <button class="button button-outline button-small" type="submit">{% if lesson.saved %}★ Saved{% else %}☆ Save lesson{% endif %}</button>
+            </form>
+            {% if lesson.status != "completed" %}
+                <form method="post" action="{{ url_for('study_mate.lesson', lesson_id=lesson.id) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <button class="button button-primary button-small" type="submit" name="action" value="complete">Complete lesson</button>
+                </form>
+            {% else %}
+                <span class="study-complete-label">✓ Lesson completed</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="study-workspace">
+        <main class="study-conversation-column">
+            <section class="content-card study-focus-card" aria-label="Focus session">
+                <div class="study-focus-top">
+                    <div><span class="eyebrow">Focus mode</span><h2>Make space to learn</h2></div>
+                    <button class="button button-outline button-small" type="button" data-focus-toggle aria-pressed="false">Focus this page</button>
+                    <button class="button button-outline button-small focus-exit" type="button" data-focus-exit>Exit focus mode</button>
+                </div>
+                {% if focus %}
+                    <div class="focus-timer" data-focus-timer data-duration="{{ focus.duration_seconds }}" data-elapsed="{{ focus_elapsed_seconds }}">
+                        <strong data-timer-display role="timer" aria-live="off">--:--</strong>
+                        <progress value="{{ focus_elapsed_seconds }}" max="{{ focus.duration_seconds }}" data-timer-progress aria-label="Focus session progress"></progress>
+                        <span data-timer-status>{{ "Session paused" if focus.status == "paused" else "Stay with your lesson" }}</span>
+                    </div>
+                    <div class="focus-controls">
+                        {% if focus.status == "running" %}
+                            <form method="post" action="{{ url_for('study_mate.focus_action', lesson_id=lesson.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="focus_id" value="{{ focus.id }}">
+                                <button class="button button-outline button-small" type="submit" name="action" value="pause" data-timer-pause>Pause</button>
+                                <button class="button button-quiet button-small" type="submit" name="action" value="end">End session</button>
+                            </form>
+                        {% else %}
+                            <form method="post" action="{{ url_for('study_mate.focus_action', lesson_id=lesson.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="focus_id" value="{{ focus.id }}">
+                                <button class="button button-primary button-small" type="submit" name="action" value="resume">Resume</button>
+                                <button class="button button-quiet button-small" type="submit" name="action" value="end">End session</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <form class="focus-start-form" method="post" action="{{ url_for('study_mate.focus_action', lesson_id=lesson.id) }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <label for="focus-duration">Study duration</label>
+                        <select id="focus-duration" name="duration">
+                            <option value="15">15 minutes</option><option value="25" selected>25 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option>
+                        </select>
+                        <button class="button button-primary button-small" type="submit" name="action" value="start">Start focus session</button>
+                    </form>
+                {% endif %}
+                <p class="study-focus-disclaimer">Focus mode hides some Ebusua navigation on this page. It does not lock your device or block other applications.</p>
+            </section>
+
+            <section class="content-card study-chat-card" aria-label="Lesson conversation">
+                <div class="study-chat-heading"><span class="study-teacher-avatar" aria-hidden="true">G</span><div><strong>Mr. GREEN</strong><span>Your patient personal teacher</span></div></div>
+                <div class="study-transcript" aria-live="polite" aria-relevant="additions text">
+                    {% for message in messages %}
+                        <article class="study-message study-message-{{ message.role }}">
+                            <strong>{{ "Mr. GREEN" if message.role == "teacher" else "You" }}</strong>
+                            <p>{{ message.content }}</p>
+                            {% if message.role == "teacher" %}<button class="study-speak-button" type="button" data-speak="{{ message.content|e }}" aria-pressed="false">▶ Read aloud</button>{% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+                <form class="study-composer" method="post" action="{{ url_for('study_mate.lesson', lesson_id=lesson.id) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <label class="sr-only" for="study-question">Ask Mr. GREEN a question</label>
+                    <textarea id="study-question" name="message" rows="3" maxlength="2000" placeholder="Ask a question, or tell me what feels difficult…" data-study-question></textarea>
+                    <div class="study-composer-row">
+                        <button class="button button-primary" type="submit" name="action" value="ask">Ask Mr. GREEN <span aria-hidden="true">↗</span></button>
+                        <button class="button button-outline button-small" type="button" data-voice-input aria-label="Start voice input">🎙 Speak</button>
+                    </div>
+                    <div class="study-teaching-tools" aria-label="Choose another explanation">
+                        <span>Try another way:</span>
+                        <button type="submit" name="action" value="simpler">Simpler</button>
+                        <button type="submit" name="action" value="different">Different example</button>
+                        <button type="submit" name="action" value="shorter">Shorter</button>
+                        <button type="submit" name="action" value="detailed">More detail</button>
+                    </div>
+                </form>
+            </section>
+        </main>
+
+        <aside class="study-sidebar study-lesson-sidebar">
+            <section class="sidebar-card study-voice-card">
+                <span class="eyebrow">Optional voice tools</span>
+                <h2>Learn by listening</h2>
+                <label class="study-setting"><input type="checkbox" data-voice-setting="input"> Enable voice input</label>
+                <label class="study-setting"><input type="checkbox" data-voice-setting="output"> Enable spoken answers</label>
+                <p data-voice-status aria-live="polite">Voice features stay off until you enable them. Your microphone is only requested after you press Speak. Voice processing is provided by your browser.</p>
+            </section>
+            <section class="sidebar-card study-teacher-card">
+                <span class="feature-icon icon-green" aria-hidden="true">✦</span>
+                <h3>No question is too simple</h3>
+                <p>Ask Mr. GREEN to slow down, show another example, or give you a question to practise.</p>
+            </section>
+        </aside>
+    </div>
+</section>
+{% endblock %}

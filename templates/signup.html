@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Create your account | Ebusua{% endblock %}
+{% block content %}
+<section class="auth-layout page-width">
+    <aside class="auth-aside">
+        <span class="eyebrow"><span class="status-dot"></span> A community that moves with you</span>
+        <h1>Your people<br>are <span>right here.</span></h1>
+        <p>Stay close to what matters. Find your neighbours, discover local businesses, and build new opportunities together.</p>
+        <div class="auth-aside-note"><span class="auth-note-icon">✳</span><span>One account. A whole community.</span></div>
+    </aside>
+    <div class="auth-card">
+        <span class="eyebrow">Get started</span>
+        <h2>Create your account</h2>
+        <p class="form-intro">Join Ebusua and connect with your community.</p>
+        <form method="post" action="{{ url_for('signup') }}" class="form-grid" data-validate-passwords>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <div class="field"><label for="first-name">First name <span>*</span></label><input id="first-name" name="first_name" autocomplete="given-name" maxlength="60" required></div>
+            <div class="field"><label for="last-name">Last name <span>*</span></label><input id="last-name" name="last_name" autocomplete="family-name" maxlength="60" required></div>
+            <div class="field field-full"><label for="username">Username <span>*</span></label><input id="username" name="username" autocomplete="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9_.-]+" required><small>3–30 letters, numbers, dots, dashes, or underscores.</small></div>
+            <div class="field field-full"><label for="email">Email address <span>*</span></label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
+            <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel" autocomplete="tel"></div>
+            <div class="field"><label for="location">Community / location <span>*</span></label><input id="location" name="location" autocomplete="address-level2" maxlength="100" required></div>
+            <div class="field"><label for="dob">Date of birth</label><input id="dob" name="date_of_birth" type="date" autocomplete="bday"></div>
+            <div class="field"><label for="gender">Gender</label><select id="gender" name="gender"><option value="">Prefer not to say</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></div>
+            <div class="field"><label for="password">Password <span>*</span></label><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+            <div class="field"><label for="confirm-password">Confirm password <span>*</span></label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="8" required></div>
+            <label class="checkbox-field field-full"><input name="terms" type="checkbox" required><span>I agree to the Ebusua terms and privacy policy.</span></label>
+            <button class="button button-primary field-full" type="submit">Create account <span aria-hidden="true">↗</span></button>
+        </form>
+        <p class="auth-switch">Already a member? <a href="{{ url_for('signin') }}">Sign in</a></p>
+    </div>
+</section>
+{% endblock %}

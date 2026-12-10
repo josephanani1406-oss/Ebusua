@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Community feed | Ebusua{% endblock %}
+{% block content %}
+<section class="page-width page-intro">
+    <span class="eyebrow"><span class="status-dot"></span> The neighbourhood is talking</span>
+    <h1>Community <span>feed.</span></h1>
+    <p>Local updates, ideas, and conversations from people around you.</p>
+</section>
+<section class="page-width content-layout">
+    <div class="feed-column">
+        <form class="search-bar" method="get" action="{{ url_for('feed') }}">
+            <label class="sr-only" for="feed-search">Search community posts</label>
+            <input id="feed-search" name="search" type="search" value="{{ search }}" placeholder="Search posts, people, or places">
+            <button class="button button-primary" type="submit">Search</button>
+        </form>
+        {% if search %}<p class="search-caption">Showing results for <strong>{{ search }}</strong> <a href="{{ url_for('feed') }}">Clear</a></p>{% endif %}
+        <div class="post-list">
+            {% for post in posts %}
+                <article class="content-card post-card">
+                    <div class="post-meta"><span class="category-pill">{{ categories.get(post.category, post.category|title) }}</span><time datetime="{{ post.created_at }}">{{ post.created_at[:16] }}</time></div>
+                    <h2>{{ post.title }}</h2>
+                    <p class="post-content">{{ post.content }}</p>
+                    {% if post.image_path %}<img class="content-image post-image" src="{{ url_for('static', filename=post.image_path) }}" alt="Image attached to {{ post.title }}">{% endif %}
+                    <div class="post-footer">
+                        <div class="card-byline"><span class="mini-avatar">{{ (post.username or 'E')[0]|upper }}</span><span>{{ post.username or 'Ebusua Community' }}</span>{% if post.location %}<span class="location-dot">· {{ post.location }}</span>{% endif %}</div>
+                        {% if g.user %}
+                            <form method="post" action="{{ url_for('toggle_like', post_id=post.id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <button class="like-button{% if post.id in liked_ids %} is-liked{% endif %}" type="submit" aria-label="{% if post.id in liked_ids %}Unlike{% else %}Like{% endif %} this post">♥ <span>{{ post.like_count }}</span></button>
+                            </form>
+                        {% else %}
+                            <a class="like-button" href="{{ url_for('signin') }}">♥ <span>{{ post.like_count }}</span></a>
+                        {% endif %}
+                    </div>
+                </article>
+            {% else %}
+                <div class="empty-state"><span class="empty-icon">⌕</span><h2>No posts found</h2><p>Try a different search, or be the first to start a conversation.</p></div>
+            {% endfor %}
+        </div>
+    </div>
+    <aside class="feed-sidebar">
+        <div class="sidebar-card">
+            <span class="eyebrow">Share with your community</span>
+            <h2>Start a conversation.</h2>
+            {% if g.user %}
+                <form method="post" action="{{ url_for('feed') }}" class="form-stack" enctype="multipart/form-data">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="field"><label for="post-title">Post title</label><input id="post-title" name="post_title" maxlength="120" placeholder="Give your post a title" required></div>
+                    <div class="field"><label for="post-content">Your message</label><textarea id="post-content" name="post_content" rows="5" maxlength="3000" placeholder="What’s happening?" required></textarea></div>
+                    <div class="field"><label for="post-category">Category</label><select id="post-category" name="post_category">{% for value, label in categories.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+                    <div class="field"><label for="post-image">Add a picture</label><input class="file-input" id="post-image" name="post_image" type="file" accept="image/jpeg,image/png,image/gif,image/webp"><small>JPG, PNG, GIF or WEBP · maximum 8 MB</small></div>
+                    <button class="button button-primary button-full" type="submit">Publish post</button>
+                </form>
+            {% else %}
+                <p>Sign in to share an update, ask a question, or tell your neighbours about something useful.</p>
+                <a class="button button-primary button-full" href="{{ url_for('signin') }}">Sign in to post</a>
+                <p class="sidebar-note">New here? <a href="{{ url_for('signup') }}">Create an account</a></p>
+            {% endif %}
+        </div>
+        <div class="sidebar-card sidebar-tip"><span class="feature-icon icon-green">✳</span><h3>A good neighbour tip</h3><p>Keep it kind, useful, and local. Your community is better when everyone can join in.</p></div>
+    </aside>
+</section>
+{% endblock %}

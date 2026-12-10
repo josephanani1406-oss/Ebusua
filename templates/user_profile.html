@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}@{{ profile.username }} | Ebusua{% endblock %}
+{% block content %}
+<section class="page-width profile-page">
+    <div class="profile-hero content-card">
+        <div class="profile-avatar profile-avatar-large">
+            {% if profile.avatar_path %}<img src="{{ url_for('static', filename=profile.avatar_path) }}" alt="Profile photo for @{{ profile.username }}">{% else %}<span>{{ profile.username[0]|upper }}</span>{% endif %}
+        </div>
+        <div class="profile-heading">
+            <span class="eyebrow">Ebusua member</span>
+            <h1>{{ profile.first_name }} {{ profile.last_name }}</h1>
+            <p class="person-username">@{{ profile.username }}</p>
+            {% if profile.location %}<p class="person-location">⌖ {{ profile.location }}</p>{% endif %}
+            {% if profile.bio %}<p class="profile-bio">{{ profile.bio }}</p>{% else %}<p class="profile-bio">Connecting with the community on Ebusua.</p>{% endif %}
+        </div>
+        <div class="profile-actions">
+            {% if g.user and g.user.id == profile.id %}
+                <a class="button button-primary" href="{{ url_for('edit_profile') }}">Edit profile</a>
+            {% elif g.user %}
+                <form method="post" action="{{ url_for('toggle_contact', user_id=profile.id) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <button class="button {% if is_contact %}button-outline{% else %}button-primary{% endif %}" type="submit">{% if is_contact %}Remove contact{% else %}Add contact{% endif %}</button>
+                </form>
+                {% if can_message %}<a class="button button-outline" href="{{ url_for('direct_message', username=profile.username) }}">Message</a>{% endif %}
+            {% else %}
+                <a class="button button-primary" href="{{ url_for('signin') }}">Sign in to connect</a>
+            {% endif %}
+        </div>
+    </div>
+    <div class="profile-posts">
+        <div class="section-heading"><div><span class="eyebrow">Shared with the community</span><h2>Recent posts</h2></div></div>
+        <div class="post-list">
+            {% for post in posts %}
+                <article class="content-card post-card">
+                    <div class="post-meta"><span class="category-pill">{{ post.category|replace('_', ' ')|title }}</span><time>{{ post.created_at[:16] }}</time></div>
+                    <h2>{{ post.title }}</h2>
+                    <p class="post-content">{{ post.content }}</p>
+                    {% if post.image_path %}<img class="content-image post-image" src="{{ url_for('static', filename=post.image_path) }}" alt="Image attached to {{ post.title }}">{% endif %}
+                </article>
+            {% else %}
+                <p class="empty-state">No posts yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

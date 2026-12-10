@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Local marketplace | Ebusua{% endblock %}
+{% block content %}
+<section class="page-width page-intro">
+    <span class="eyebrow"><span class="status-dot"></span> Good finds, closer to home</span>
+    <h1>Local <span>marketplace.</span></h1>
+    <p>Discover local services, products, and businesses. Every listing helps a neighbour grow.</p>
+</section>
+<section class="page-width marketplace-layout">
+    <div class="market-main">
+        <form class="search-bar market-search" method="get" action="{{ url_for('marketplace') }}">
+            <label class="sr-only" for="market-search">Search listings</label>
+            <input id="market-search" name="search" type="search" value="{{ search }}" placeholder="What are you looking for?">
+            <label class="sr-only" for="market-location">Location</label>
+            <input id="market-location" name="location" value="{{ location }}" placeholder="Town or city">
+            <button class="button button-primary" type="submit">Find it</button>
+        </form>
+        <div class="market-heading"><div><span class="eyebrow">Discover something local</span><h2>Neighbourhood finds</h2></div><span class="result-count">{{ listings|length }} listings</span></div>
+        <div class="listing-grid">
+            {% for listing in listings %}
+                <article class="content-card listing-card">
+                    <div class="listing-top"><span class="category-pill">{{ categories.get(listing.category, listing.category|title) }}</span><span class="listing-location">⌖ {{ listing.location }}</span></div>
+                    <h3>{{ listing.title }}</h3>
+                    <p>{{ listing.description }}</p>
+                    {% if listing.image_path %}<img class="content-image listing-image" src="{{ url_for('static', filename=listing.image_path) }}" alt="Image for {{ listing.title }}">{% endif %}
+                    <div class="listing-bottom"><div class="card-byline"><span class="mini-avatar">{{ (listing.username or 'E')[0]|upper }}</span><span>{{ listing.username or 'Local seller' }}</span></div><strong>{% if listing.price_cents %}GH₵ {{ "%.2f"|format(listing.price_cents / 100) }}{% else %}Contact for price{% endif %}</strong></div>
+                </article>
+            {% else %}
+                <div class="empty-state market-empty"><span class="empty-icon">⌕</span><h2>No listings found</h2><p>Try a broader search or a different location.</p></div>
+            {% endfor %}
+        </div>
+    </div>
+    <aside class="feed-sidebar">
+        <div class="sidebar-card">
+            <span class="eyebrow">Have something to offer?</span>
+            <h2>Put your business on the map.</h2>
+            {% if g.user %}
+                <form method="post" action="{{ url_for('marketplace') }}" class="form-stack" enctype="multipart/form-data">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="field"><label for="listing-title">Listing title</label><input id="listing-title" name="title" maxlength="120" required></div>
+                    <div class="field"><label for="listing-description">Description</label><textarea id="listing-description" name="description" rows="4" maxlength="1500" required></textarea></div>
+                    <div class="field"><label for="listing-category">Category</label><select id="listing-category" name="category" required><option value="">Choose category</option>{% for value, label in categories.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+                    <div class="field"><label for="listing-price">Price (GH₵)</label><input id="listing-price" name="price" type="number" min="0" max="999999999" step="0.01" value="0" required></div>
+                    <div class="field"><label for="listing-location">Location</label><input id="listing-location" name="location" maxlength="100" value="{{ g.user.location }}" required></div>
+                    <div class="field"><label for="listing-image">Add a picture</label><input class="file-input" id="listing-image" name="listing_image" type="file" accept="image/jpeg,image/png,image/gif,image/webp"><small>JPG, PNG, GIF or WEBP · maximum 8 MB</small></div>
+                    <button class="button button-primary button-full" type="submit">Add your listing</button>
+                </form>
+            {% else %}
+                <p>Show your products and services to the people around you.</p>
+                <a class="button button-primary button-full" href="{{ url_for('signup') }}">Create a free account</a>
+                <p class="sidebar-note">Already a member? <a href="{{ url_for('signin') }}">Sign in</a></p>
+            {% endif %}
+        </div>
+        <div class="sidebar-card sidebar-tip"><span class="feature-icon icon-coral">↗</span><h3>Shop local. Grow together.</h3><p>Choosing a local business puts more opportunity back into your community.</p></div>
+    </aside>
+</section>
+{% endblock %}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#081426">
+    <title>{% block title %}Ebusua | Community, connected{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="header-inner">
+            <a class="brand" href="{{ url_for('home') }}" aria-label="Ebusua home">
+                <span class="brand-mark" aria-hidden="true">E</span>
+                <span>ebusua<span class="brand-period">.</span></span>
+            </a>
+            <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">
+                <span class="sr-only">Toggle navigation</span>
+                <span></span><span></span><span></span>
+            </button>
+            <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
+                <a href="{{ url_for('home') }}">Home</a>
+                <a href="{{ url_for('feed') }}">Community</a>
+                <a href="{{ url_for('marketplace') }}">Marketplace</a>
+                <a href="{{ url_for('communities') }}">Groups</a>
+                <a href="{{ url_for('people') }}">People</a>
+                <a href="{{ url_for('study_mate.dashboard') }}">Study Mate</a>
+            </nav>
+            <div class="header-actions">
+                {% if g.user %}
+                    <a class="header-profile" href="{{ url_for('user_profile', username=g.user.username) }}">
+                        {% if g.user.avatar_path %}<img src="{{ url_for('static', filename=g.user.avatar_path) }}" alt="">{% else %}<span class="mini-avatar">{{ g.user.username[0]|upper }}</span>{% endif %}
+                        <span class="welcome-user">Hi, {{ g.user.first_name }}</span>
+                    </a>
+                    <a class="button button-quiet button-small message-nav" href="{{ url_for('messages') }}">Messages</a>
+                    <form action="{{ url_for('logout') }}" method="post">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <button class="button button-quiet button-small" type="submit">Sign out</button>
+                    </form>
+                {% else %}
+                    <a class="button button-quiet button-small" href="{{ url_for('signin') }}">Sign in</a>
+                    <a class="button button-primary button-small" href="{{ url_for('signup') }}">Join Ebusua</a>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    <main>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-stack" role="status" aria-live="polite">
+                    {% for category, message in messages %}
+                        <div class="flash flash-{{ category }}">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <a class="brand footer-brand" href="{{ url_for('home') }}">
+                <span class="brand-mark" aria-hidden="true">E</span>
+                <span>ebusua<span class="brand-period">.</span></span>
+            </a>
+            <p>Rooted in community. Open to opportunity.</p>
+            <span class="footer-copyright">&copy; {{ current_year }} Ebusua</span>
+        </div>
+    </footer>
+</body>
+</html>

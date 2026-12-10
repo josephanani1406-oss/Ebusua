@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Ebusua | Community, connected{% endblock %}
+{% block content %}
+<section class="hero page-width">
+    <div class="hero-copy">
+        <span class="eyebrow"><span class="status-dot"></span> Your people. Your place.</span>
+        <h1>Good things<br>grow <span>together.</span></h1>
+        <p class="hero-description">Meet your neighbours, find the people and services you need, and make more happen in your community.</p>
+        <div class="hero-actions">
+            <a class="button button-primary" href="{{ url_for('signup') }}">Find your community <span aria-hidden="true">↗</span></a>
+            <a class="button button-outline" href="{{ url_for('feed') }}">Explore as a guest</a>
+        </div>
+        <div class="hero-note"><span class="avatar-stack" aria-hidden="true"><i>A</i><i>K</i><i>M</i></span><span>Made for communities across Ghana</span></div>
+    </div>
+    <div class="hero-art" aria-label="Community illustration">
+        <div class="art-orbit orbit-one"></div>
+        <div class="art-orbit orbit-two"></div>
+        <div class="art-sun"></div>
+        <div class="art-card art-card-top"><span class="art-icon">✦</span><span>Local connections</span></div>
+        <div class="art-person person-one"><span></span><i></i></div>
+        <div class="art-person person-two"><span></span><i></i></div>
+        <div class="art-person person-three"><span></span><i></i></div>
+        <div class="art-ground"></div>
+        <div class="art-card art-card-bottom"><span class="online-dot"></span><span>Growing together</span></div>
+    </div>
+</section>
+
+<section class="page-width location-panel" data-weather-widget data-profile-location="{{ g.user.location if g.user else '' }}">
+    <div class="location-copy">
+        <span class="eyebrow"><span class="status-dot"></span> Your local snapshot</span>
+        <h2>Right here, right now.</h2>
+        <div class="location-details">
+            <span class="location-symbol" aria-hidden="true">⌖</span>
+            <span><strong id="current-location">{{ g.user.location if g.user else 'Your location' }}</strong><small id="local-time">Local time loading…</small></span>
+        </div>
+        <p class="location-consent">Weather is looked up only after you choose to share your browser location. Coordinates go directly to Open-Meteo and are not saved by Ebusua.</p>
+        <button class="button button-outline" id="enable-weather" type="button">Use my location for weather</button>
+    </div>
+    <div class="weather-result" aria-live="polite">
+        <span class="weather-icon" id="weather-icon" aria-hidden="true">☼</span>
+        <div><strong id="weather-temperature">--°</strong><span id="weather-condition">Weather not loaded</span></div>
+        <small id="weather-details">Choose the location button to check current conditions.</small>
+        <a class="weather-attribution" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo</a>
+    </div>
+</section>
+
+<section class="page-width section-block">
+    <div class="section-heading">
+        <div><span class="eyebrow">A little closer to home</span><h2>Everything community, in one place.</h2></div>
+        <a class="text-link" href="{{ url_for('feed') }}">Explore the community <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="feature-grid">
+        <a class="feature-card" href="{{ url_for('feed') }}"><span class="feature-icon icon-coral">✳</span><h3>Community feed</h3><p>Local updates, useful conversations, and events worth showing up for.</p><span class="card-arrow">↗</span></a>
+        <a class="feature-card" href="{{ url_for('marketplace') }}"><span class="feature-icon icon-green">⌂</span><h3>Local marketplace</h3><p>Discover neighbourhood businesses, services, and one-of-a-kind finds.</p><span class="card-arrow">↗</span></a>
+        <a class="feature-card" href="{{ url_for('signup') }}"><span class="feature-icon icon-purple">◎</span><h3>Real connections</h3><p>Meet the people nearby and build relationships that go somewhere.</p><span class="card-arrow">↗</span></a>
+    </div>
+</section>
+
+<section class="page-width section-block">
+    <div class="section-heading">
+        <div><span class="eyebrow">From around the neighbourhood</span><h2>Community conversations</h2></div>
+        <a class="text-link" href="{{ url_for('feed') }}">See all posts <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="preview-grid">
+        {% for post in posts %}
+            <article class="content-card">
+                <div class="post-meta"><span class="category-pill">{{ post.category|replace('_', ' ')|title }}</span><span>{{ post.created_at[:10] }}</span></div>
+                <h3>{{ post.title }}</h3>
+                <p>{{ post.content|truncate(150) }}</p>
+                {% if post.image_path %}<img class="content-image" src="{{ url_for('static', filename=post.image_path) }}" alt="Image attached to {{ post.title }}">{% endif %}
+                <div class="card-byline"><span class="mini-avatar">{{ (post.username or 'E')[0]|upper }}</span><span>{{ post.username or 'Ebusua Community' }}</span><span class="like-count">♥ {{ post.like_count }}</span></div>
+            </article>
+        {% else %}
+            <p class="empty-state">No community posts yet. Be the first to share something.</p>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="page-width section-block">
+    <div class="section-heading">
+        <div><span class="eyebrow">Made nearby, shared here</span><h2>Find something local.</h2></div>
+        <a class="text-link" href="{{ url_for('marketplace') }}">Visit marketplace <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="preview-grid listing-preview-grid">
+        {% for listing in listings %}
+            <article class="content-card listing-card">
+                <span class="listing-category">{{ categories[listing.category] if categories is defined and listing.category in categories else listing.category|title }}</span>
+                <h3>{{ listing.title }}</h3>
+                <p>{{ listing.description|truncate(120) }}</p>
+                {% if listing.image_path %}<img class="content-image" src="{{ url_for('static', filename=listing.image_path) }}" alt="Image for {{ listing.title }}">{% endif %}
+                <div class="listing-bottom"><span>{{ listing.location }}</span><strong>{% if listing.price_cents %}GH₵ {{ "%.2f"|format(listing.price_cents / 100) }}{% else %}Contact for price{% endif %}</strong></div>
+            </article>
+        {% else %}
+            <p class="empty-state">There are no marketplace listings yet.</p>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="page-width join-banner">
+    <div><span class="eyebrow">Your community is already here</span><h2>Come be part of it.</h2><p>Create your free account and make Ebusua yours.</p></div>
+    <a class="button button-dark" href="{{ url_for('signup') }}">Join the community <span aria-hidden="true">↗</span></a>
+</section>
+{% endblock %}

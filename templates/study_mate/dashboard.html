@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Study Mate | Ebusua{% endblock %}
+{% block content %}
+<section class="page-width page-intro study-intro">
+    <span class="eyebrow"><span class="status-dot"></span> Your personal learning space</span>
+    <h1>Study Mate <span>with Mr. GREEN.</span></h1>
+    <p>Learn Anything. Understand Everything. Grow Every Day.</p>
+    <p class="study-welcome">Hello! I'm Mr. GREEN, your personal teacher. Whatever you want to learn, we will take it one step at a time. No question is too simple, and no topic is too difficult. Let's learn together!</p>
+</section>
+
+<section class="page-width study-stats" aria-label="Your learning overview">
+    <article class="study-stat"><span class="study-stat-icon">✦</span><strong>{{ streak }}</strong><span>day learning streak</span></article>
+    <article class="study-stat"><span class="study-stat-icon">✓</span><strong>{{ completed_lessons }}</strong><span>lessons completed</span></article>
+    <article class="study-stat"><span class="study-stat-icon">◷</span><strong>{{ (total_study_seconds // 3600) }}h {{ ((total_study_seconds % 3600) // 60) }}m</strong><span>focused study time</span></article>
+    <article class="study-stat study-goal">
+        <span class="study-stat-icon">◎</span><strong>Daily goal</strong>
+        <span>{{ (today_study_seconds // 60) }} / {{ (daily_goal_seconds // 60) }} minutes</span>
+        <progress value="{{ [today_study_seconds, daily_goal_seconds]|min }}" max="{{ daily_goal_seconds }}" aria-label="Daily study goal progress"></progress>
+    </article>
+</section>
+
+<section class="page-width study-layout">
+    <div class="study-main-column">
+        <section class="content-card study-create">
+            <div class="study-section-heading">
+                <div><span class="eyebrow">A new idea starts here</span><h2>Start a lesson</h2></div>
+                <span class="feature-icon icon-green" aria-hidden="true">✦</span>
+            </div>
+            <form method="post" action="{{ url_for('study_mate.start_lesson') }}" class="study-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <div class="field"><label for="study-subject">Subject</label><select id="study-subject" name="subject" required>{% for key, label in subjects.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+                <div class="field"><label for="study-level">Your learning level</label><select id="study-level" name="level" required>{% for key, label in levels.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+                <div class="field"><label for="study-style">How do you like to learn?</label><select id="study-style" name="learning_style" required>{% for key, label in learning_styles.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+                <div class="field study-topic-field"><label for="study-title">What would you like to learn?</label><input id="study-title" name="title" maxlength="120" placeholder="For example: fractions, writing a clear sentence..." required></div>
+                <button class="button button-primary study-start-button" type="submit">Learn with Mr. GREEN <span aria-hidden="true">→</span></button>
+            </form>
+            {% if not ai_configured %}
+                <p class="study-setup-note" role="status">AI tutor setup is needed: add <code>STUDY_MATE_API_KEY</code> to the server environment to start AI lessons. No sample answers are shown.</p>
+            {% else %}
+                <p class="study-setup-note">Lessons are private to your account. Lesson text is sent to the configured AI provider to generate responses; review that provider’s privacy terms.</p>
+            {% endif %}
+        </section>
+
+        <section class="study-section">
+            <div class="study-section-heading">
+                <div><span class="eyebrow">Pick up where you left off</span><h2>Continue learning</h2></div>
+            </div>
+            <div class="study-lesson-list">
+                {% for lesson in lessons %}
+                    <a class="content-card study-lesson-card" href="{{ url_for('study_mate.lesson', lesson_id=lesson.id) }}">
+                        <span class="category-pill">{{ subjects.get(lesson.subject, lesson.subject) }}</span>
+                        <h3>{{ lesson.title }}</h3>
+                        <p>{{ levels.get(lesson.level, lesson.level) }} · {{ "Completed" if lesson.status == "completed" else "In progress" }}</p>
+                        <span class="card-arrow" aria-hidden="true">→</span>
+                    </a>
+                {% else %}
+                    <div class="empty-state study-empty"><h2>Your learning journey starts here</h2><p>Choose a subject and topic above to begin your first lesson with Mr. GREEN.</p></div>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+
+    <aside class="study-sidebar">
+        <section class="sidebar-card">
+            <span class="eyebrow">Saved for later</span>
+            <h2>Your saved lessons</h2>
+            <div class="study-saved-list">
+                {% for lesson in saved_lessons %}
+                    <a href="{{ url_for('study_mate.lesson', lesson_id=lesson.id) }}"><span>{{ subjects.get(lesson.subject, lesson.subject) }}</span><strong>{{ lesson.title }}</strong></a>
+                {% else %}
+                    <p>Save a lesson when you want to revisit an important idea.</p>
+                {% endfor %}
+            </div>
+        </section>
+        <section class="sidebar-card study-privacy-note">
+            <span class="feature-icon icon-purple" aria-hidden="true">◇</span>
+            <h3>Learn at your pace</h3>
+            <p>Lessons are private to your account. Focus mode helps reduce distractions in this page, but cannot block other apps or lock your device.</p>
+        </section>
+    </aside>
+</section>
+{% endblock %}
