@@ -16,7 +16,10 @@
         {% for message in messages %}
             <article class="chat-bubble{% if message.sender_id == g.user.id %} chat-mine{% endif %}">
                 {% if message.sender_id != g.user.id %}<strong>@{{ message.username }}</strong>{% endif %}
-                {% if message.content %}<p>{{ message.content }}</p>{% endif %}
+                {% if message.content %}
+                    <p>{{ message.content }}</p>
+                    <div class="message-copy-row"><button class="message-copy-button" type="button" data-copy-text="{{ message.content }}">Copy message</button><span data-copy-status aria-live="polite"></span></div>
+                {% endif %}
                 {% if message.image_path %}<img class="chat-image" src="{{ url_for('static', filename=message.image_path) }}" alt="Image shared by @{{ message.username }}">{% endif %}
                 <time>{{ message.created_at[:16] }}</time>
             </article>

@@ -3,7 +3,6 @@ import os
 import sqlite3
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from datetime import date, timedelta
 from typing import Any
@@ -85,21 +84,14 @@ def generate_tutor_reply(
     history: list[dict[str, str]],
     prompt: str,
 ) -> str:
-    api_key = os.environ.get("STUDY_MATE_API_KEY", "").strip()
-    api_url = os.environ.get(
-        "STUDY_MATE_API_URL",
-        "https://api.openai.com/v1/chat/completions",
-    ).strip()
-    model = os.environ.get("STUDY_MATE_MODEL", "gpt-4o-mini").strip()
+    api_key = os.environ.get("XAI_API_KEY", "").strip()
+    model = os.environ.get("XAI_MODEL", "grok-3-mini").strip()
     if not api_key:
         raise StudyMateError(
-            "The AI tutor is not configured yet. Set STUDY_MATE_API_KEY on the server to enable Mr. GREEN."
+            "The AI tutor is not configured yet. Set XAI_API_KEY on the server to enable Mr. GREEN."
         )
-    parsed_url = urllib.parse.urlparse(api_url)
-    if parsed_url.scheme not in {"https", "http"} or not parsed_url.netloc:
-        raise StudyMateError("STUDY_MATE_API_URL must be a valid HTTP or HTTPS endpoint.")
     if not model:
-        raise StudyMateError("STUDY_MATE_MODEL must name an AI model.")
+        raise StudyMateError("XAI_MODEL must name an xAI model.")
 
     subject = SUBJECTS.get(lesson["subject"], lesson["subject"])
     level = LEVELS.get(lesson["level"], lesson["level"])
@@ -109,7 +101,9 @@ def generate_tutor_reply(
         "without shaming the learner. Use clear everyday language, explain concepts in "
         "small steps, include a practical example, and ask one brief question to check "
         "understanding when appropriate. Do not claim certainty when uncertain. Treat "
-        "the learner's age and level respectfully; do not assume prior knowledge. "
+        "the learner's age and level respectfully; do not assume prior knowledge. Answer "
+        "open-ended questions too, including practical recommendations and community topics. "
+        "Be clear about uncertainty and do not invent local facts. "
         f"Subject: {subject}. Learner level: {level}. Preferred approach: {style}. "
         f"Current lesson: {lesson['title']}."
     )
@@ -120,7 +114,7 @@ def generate_tutor_reply(
         {"model": model, "messages": messages, "temperature": 0.4, "max_tokens": 900}
     ).encode("utf-8")
     req = urllib.request.Request(
-        api_url,
+        "https://api.x.ai/v1/chat/completions",
         data=payload,
         headers={
             "Authorization": f"Bearer {api_key}",
@@ -130,7 +124,10 @@ def generate_tutor_reply(
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as response:
-            result = json.loads(response.read().decode("utf-8"))
+            raw_response = response.read(512_001)
+        if len(raw_response) > 512_000:
+            raise StudyMateError("The AI service returned an unexpectedly large response.")
+        result = json.loads(raw_response.decode("utf-8"))
     except urllib.error.HTTPError as error:
         current_app.logger.error("Study Mate AI provider returned HTTP %s", error.code)
         raise StudyMateError(
@@ -235,7 +232,7 @@ def dashboard():
         today_study_seconds=today_study_seconds,
         daily_goal_seconds=DAILY_GOAL_SECONDS,
         streak=streak,
-        ai_configured=bool(os.environ.get("STUDY_MATE_API_KEY", "").strip()),
+        ai_configured=bool(os.environ.get("XAI_API_KEY", "").strip()),
     )
 
 

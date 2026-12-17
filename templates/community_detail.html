@@ -31,7 +31,7 @@
                     {% for message in messages %}
                         <article class="group-message">
                             <span class="mini-avatar">{{ (message.username or 'E')[0]|upper }}</span>
-                            <div class="group-message-body"><strong>@{{ message.username }}</strong>{% if message.content %}<p>{{ message.content }}</p>{% endif %}{% if message.image_path %}<img class="chat-image" src="{{ url_for('static', filename=message.image_path) }}" alt="Image shared by @{{ message.username }}">{% endif %}<time>{{ message.created_at[:16] }}</time></div>
+                            <div class="group-message-body"><strong>@{{ message.username }}</strong>{% if message.content %}<p>{{ message.content }}</p><div class="message-copy-row"><button class="message-copy-button" type="button" data-copy-text="{{ message.content }}">Copy message</button><span data-copy-status aria-live="polite"></span></div>{% endif %}{% if message.image_path %}<img class="chat-image" src="{{ url_for('static', filename=message.image_path) }}" alt="Image shared by @{{ message.username }}">{% endif %}<time>{{ message.created_at[:16] }}</time></div>
                         </article>
                     {% else %}
                         <div class="empty-state"><span class="empty-icon">✳</span><h2>Start the conversation</h2><p>Share a welcome message with the group.</p></div>
@@ -63,7 +63,35 @@
                         <div class="field"><label for="member-posting">Member contributions</label><select id="member-posting" name="can_members_post"><option value="1" {% if community.can_members_post %}selected{% endif %}>Members can post</option><option value="0" {% if not community.can_members_post %}selected{% endif %}>Admin only</option></select></div>
                         <button class="button button-outline button-full" type="submit">Save group settings</button>
                     </form>
-                    <p class="admin-note">As the creator, you’re the community admin and control who can post.</p>
+                    <p class="admin-note">As the creator, you’re the community admin and control who can post and join.</p>
+                    <section class="member-management" aria-labelledby="member-management-title">
+                        <h3 id="member-management-title">Manage members</h3>
+                        <form method="post" action="{{ url_for('manage_community_members', slug=community.slug) }}" class="form-stack">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <label class="sr-only" for="add-member-username">Member username</label>
+                            <input id="add-member-username" name="username" maxlength="30" autocomplete="username" placeholder="Ebusua username" required>
+                            <button class="button button-outline button-full" type="submit" name="action" value="add">Add member</button>
+                        </form>
+                        <ul class="community-member-list">
+                            {% for member in members %}
+                                <li>
+                                    <a class="community-member-profile" href="{{ url_for('user_profile', username=member.username) }}">
+                                        <span class="mini-avatar">{% if member.avatar_path %}<img src="{{ url_for('static', filename=member.avatar_path) }}" alt="">{% else %}{{ member.username[0]|upper }}{% endif %}</span>
+                                        <span><strong>{{ member.first_name }} {{ member.last_name }}</strong><small>@{{ member.username }}</small></span>
+                                    </a>
+                                    {% if member.role == "admin" %}
+                                        <span class="member-role">Creator</span>
+                                    {% else %}
+                                        <form method="post" action="{{ url_for('manage_community_members', slug=community.slug) }}">
+                                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="member_id" value="{{ member.id }}">
+                                            <button class="member-remove-button" type="submit" name="action" value="remove">Remove</button>
+                                        </form>
+                                    {% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </section>
                 {% else %}
                     <p>{% if community.can_members_post %}All members can contribute to the conversation.{% else %}Posting is currently limited to the admin.{% endif %}</p>
                 {% endif %}

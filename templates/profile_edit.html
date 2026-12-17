@@ -15,6 +15,7 @@
             <span class="profile-avatar profile-avatar-large"><span>{{ profile.username[0]|upper }}</span></span>
         {% endif %}
         <div class="field"><label for="avatar">Profile picture</label><input class="file-input" id="avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/gif,image/webp"><small>JPG, PNG, GIF or WEBP · maximum 8 MB</small></div>
+        <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel" autocomplete="tel" value="{{ profile.phone }}" maxlength="24" placeholder="+233XXXXXXXXX"><small>Optional. Use international format to receive password reset links by SMS.</small></div>
         <div class="field"><label for="location">Community / location</label><input id="location" name="location" value="{{ profile.location }}" maxlength="100" required></div>
         <div class="field"><label for="bio">About you</label><textarea id="bio" name="bio" rows="5" maxlength="400" placeholder="A few words about you and your community">{{ profile.bio }}</textarea><small>Up to 400 characters.</small></div>
         <div class="profile-edit-actions"><a class="button button-outline" href="{{ url_for('user_profile', username=profile.username) }}">Cancel</a><button class="button button-primary" type="submit">Save profile</button></div>

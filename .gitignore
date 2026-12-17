@@ -5,6 +5,7 @@ __pycache__/
 instance/
 static/uploads/
 .env
-
 .env.*
+!.env.example
+
 .vscode/

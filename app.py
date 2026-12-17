@@ -1,13 +1,15 @@
 import hmac
+import hashlib
 import os
 import re
 import secrets
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from flask import (
     Flask,
@@ -21,14 +23,17 @@ from flask import (
     session,
     url_for,
 )
+from dotenv import load_dotenv
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from integrations import DeliveryError, PlacesSearchError, search_google_places, send_password_reset
 from study_mate import study_mate_bp
 
 
 ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env")
 POST_CATEGORIES = {
     "announcement": "Announcement",
     "discussion": "Discussion",
@@ -49,12 +54,32 @@ LISTING_CATEGORIES = {
 }
 
 
+def normalize_phone(value: str) -> str:
+    return re.sub(r"[\s().-]", "", value)
+
+
+def safe_next_url(target: str | None) -> str | None:
+    if not target or not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return None
+    try:
+        parsed = urlsplit(target)
+    except ValueError:
+        return None
+    if parsed.scheme or parsed.netloc:
+        return None
+    return target
+
+
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app = Flask(__name__, instance_path=str(ROOT / "instance"))
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
         DATABASE=str(Path(app.instance_path) / "ebusua.sqlite3"),
         UPLOAD_FOLDER=str(ROOT / "static" / "uploads"),
+        PUBLIC_BASE_URL=os.environ.get("PUBLIC_BASE_URL", "").strip(),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "").lower() == "true",
         MAX_CONTENT_LENGTH=9 * 1024 * 1024,
         MAX_IMAGE_SIZE=8 * 1024 * 1024,
     )
@@ -72,6 +97,12 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             if not expected or not hmac.compare_digest(expected, supplied):
                 abort(400, description="Your form session expired. Please reload and try again.")
 
+    def clear_auth_session() -> None:
+        csrf_token = session.get("_csrf_token")
+        session.clear()
+        if csrf_token:
+            session["_csrf_token"] = csrf_token
+
     @app.before_request
     def load_user() -> None:
         user_id = session.get("user_id")
@@ -85,7 +116,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 (user_id,),
             ).fetchone()
             if g.user is None:
-                session.clear()
+                clear_auth_session()
 
     @app.context_processor
     def inject_template_values() -> dict[str, Any]:
@@ -156,7 +187,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             username = request.form.get("username", "").strip()
             email = request.form.get("email", "").strip().lower()
             location = request.form.get("location", "").strip()
-            phone = request.form.get("phone", "").strip()
+            phone = normalize_phone(request.form.get("phone", "").strip())
             date_of_birth = request.form.get("date_of_birth", "").strip()
             gender = request.form.get("gender", "").strip()
             password = request.form.get("password", "")
@@ -168,6 +199,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 flash("Username must be 3–30 characters using letters, numbers, dots, dashes, or underscores.", "error")
             elif "@" not in email or "." not in email.rsplit("@", 1)[-1]:
                 flash("Enter a valid email address.", "error")
+            elif phone and not re.fullmatch(r"\+[1-9]\d{7,14}", phone):
+                flash("Enter a phone number in international format, such as +233XXXXXXXXX.", "error")
             elif len(password) < 8:
                 flash("Your password must be at least 8 characters long.", "error")
             elif password != confirm_password:
@@ -200,7 +233,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                     get_db().rollback()
                     flash("That email address or username is already registered.", "error")
                 else:
-                    session.clear()
+                    clear_auth_session()
                     session["user_id"] = cursor.lastrowid
                     flash("Welcome to Ebusua. Your account is ready!", "success")
                     return redirect(url_for("feed"))
@@ -220,15 +253,189 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             if user is None or not check_password_hash(user["password_hash"], password):
                 flash("The email or password you entered is incorrect.", "error")
             else:
-                session.clear()
+                clear_auth_session()
                 session["user_id"] = user["id"]
                 flash("You’re signed in.", "success")
-                return redirect(url_for("feed"))
+                return redirect(safe_next_url(request.args.get("next")) or url_for("feed"))
         return render_template("signin.html")
+
+    @app.route("/forgot-password", methods=["GET", "POST"])
+    def forgot_password():
+        if g.user:
+            return redirect(url_for("feed"))
+        if request.method == "POST":
+            contact = request.form.get("contact", "").strip()
+            if len(contact) <= 254:
+                user = None
+                channel = "email"
+                if "@" in contact:
+                    user = get_db().execute(
+                        "SELECT id, email, phone FROM users WHERE email = ? COLLATE NOCASE",
+                        (contact.lower(),),
+                    ).fetchone()
+                else:
+                    channel = "sms"
+                    phone = normalize_phone(contact)
+                    if re.fullmatch(r"\+[1-9]\d{7,14}", phone):
+                        matches = get_db().execute(
+                            """
+                            SELECT id, email, phone FROM users
+                            WHERE replace(replace(replace(replace(replace(phone, ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') = ?
+                            LIMIT 2
+                            """,
+                            (phone,),
+                        ).fetchall()
+                        if len(matches) == 1:
+                            user = matches[0]
+
+                if user:
+                    db = get_db()
+                    now = datetime.now(timezone.utc)
+                    latest_request = db.execute(
+                        """
+                        SELECT created_at FROM password_reset_tokens
+                        WHERE user_id = ? ORDER BY id DESC LIMIT 1
+                        """,
+                        (user["id"],),
+                    ).fetchone()
+                    recently_requested = False
+                    if latest_request:
+                        try:
+                            requested_at = datetime.fromisoformat(latest_request["created_at"])
+                            if requested_at.tzinfo is None:
+                                requested_at = requested_at.replace(tzinfo=timezone.utc)
+                            recently_requested = now - requested_at < timedelta(seconds=60)
+                        except ValueError:
+                            current_app.logger.error("Password reset request timestamp was invalid")
+
+                    if not recently_requested:
+                        token = secrets.token_urlsafe(32)
+                        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+                        now_text = now.isoformat()
+                        expires_at = (now + timedelta(minutes=30)).isoformat()
+                        try:
+                            public_base = current_app.config["PUBLIC_BASE_URL"].rstrip("/")
+                            parsed_base = urlsplit(public_base)
+                            is_local_http = parsed_base.hostname in {"localhost", "127.0.0.1"}
+                            if (
+                                parsed_base.scheme not in {"https", "http"}
+                                or not parsed_base.netloc
+                                or parsed_base.username
+                                or parsed_base.password
+                                or parsed_base.query
+                                or parsed_base.fragment
+                                or (parsed_base.scheme != "https" and not is_local_http)
+                            ):
+                                raise DeliveryError(
+                                    "Set PUBLIC_BASE_URL to the site's HTTPS origin before sending reset links."
+                                )
+                            reset_url = f"{public_base}{url_for('reset_password', token=token)}"
+                            db.execute(
+                                """
+                                INSERT INTO password_reset_tokens
+                                    (user_id, token_hash, created_at, expires_at)
+                                VALUES (?, ?, ?, ?)
+                                """,
+                                (user["id"], token_hash, now_text, expires_at),
+                            )
+                            db.commit()
+                            send_password_reset(channel, user["email"] if channel == "email" else user["phone"], reset_url)
+                            db.execute(
+                                """
+                                UPDATE password_reset_tokens SET used_at = ?
+                                WHERE user_id = ? AND token_hash != ? AND used_at IS NULL
+                                """,
+                                (datetime.now(timezone.utc).isoformat(), user["id"], token_hash),
+                            )
+                            db.commit()
+                        except DeliveryError as error:
+                            db.execute(
+                                "DELETE FROM password_reset_tokens WHERE token_hash = ?",
+                                (token_hash,),
+                            )
+                            db.commit()
+                            current_app.logger.warning(
+                                "Password reset delivery failed: %s", type(error).__name__
+                            )
+                        except sqlite3.Error:
+                            db.rollback()
+                            current_app.logger.exception("Could not save a password reset request")
+            flash(
+                "If an account matches that email or phone number, a reset link will be sent when delivery is configured. "
+                "Check your inbox or messages, or contact support if nothing arrives.",
+                "success",
+            )
+        return render_template("forgot_password.html")
+
+    @app.route("/reset-password/<token>", methods=["GET", "POST"])
+    def reset_password(token: str):
+        response_status = 200
+        token_hash = ""
+        if re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        reset_record = None
+        if token_hash:
+            reset_record = get_db().execute(
+                """
+                SELECT id, user_id FROM password_reset_tokens
+                WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+                """,
+                (token_hash, datetime.now(timezone.utc).isoformat()),
+            ).fetchone()
+        if request.method == "POST" and reset_record:
+            password = request.form.get("password", "")
+            confirm_password = request.form.get("confirm_password", "")
+            if len(password) < 8:
+                flash("Your password must be at least 8 characters long.", "error")
+            elif password != confirm_password:
+                flash("The passwords do not match.", "error")
+            else:
+                now_text = datetime.now(timezone.utc).isoformat()
+                db = get_db()
+                consumed = db.execute(
+                    """
+                    UPDATE password_reset_tokens SET used_at = ?
+                    WHERE id = ? AND used_at IS NULL AND expires_at > ?
+                    """,
+                    (now_text, reset_record["id"], now_text),
+                )
+                if consumed.rowcount != 1:
+                    db.rollback()
+                    reset_record = None
+                    response_status = 400
+                else:
+                    db.execute(
+                        "UPDATE users SET password_hash = ? WHERE id = ?",
+                        (generate_password_hash(password), reset_record["user_id"]),
+                    )
+                    db.execute(
+                        """
+                        UPDATE password_reset_tokens SET used_at = ?
+                        WHERE user_id = ? AND used_at IS NULL
+                        """,
+                        (now_text, reset_record["user_id"]),
+                    )
+                    db.commit()
+                    clear_auth_session()
+                    flash("Your password has been reset. Sign in with your new password.", "success")
+                    return redirect(url_for("signin"))
+        elif not reset_record:
+            response_status = 400
+        response = app.make_response(
+            render_template(
+                "reset_password.html",
+                token=token,
+                token_valid=reset_record is not None,
+            )
+        )
+        response.status_code = response_status
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
 
     @app.post("/logout")
     def logout():
-        session.clear()
+        clear_auth_session()
         flash("You have been signed out.", "success")
         return redirect(url_for("home"))
 
@@ -359,6 +566,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
         search = request.args.get("search", "").strip()
         location_query = request.args.get("location", "").strip()
+        places_query = request.args.get("places_query", "").strip()
+        places_location = request.args.get("places_location", "").strip()
+        if not places_location and g.user:
+            places_location = g.user["location"]
         sql = """
             SELECT listings.*, users.username
             FROM listings
@@ -375,12 +586,23 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             parameters_list.append(f"%{location_query}%")
         sql += " ORDER BY listings.created_at DESC, listings.id DESC LIMIT 100"
         listings = get_db().execute(sql, parameters_list).fetchall()
+        places = []
+        places_error = None
+        if places_query:
+            try:
+                places = search_google_places(places_query, places_location)
+            except PlacesSearchError as error:
+                places_error = str(error)
         return render_template(
             "marketplace.html",
             listings=listings,
             categories=LISTING_CATEGORIES,
             search=search,
             location=location_query,
+            places=places,
+            places_error=places_error,
+            places_query=places_query,
+            places_location=places_location,
         )
 
     @app.get("/people")
@@ -451,8 +673,15 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         if request.method == "POST":
             bio = request.form.get("bio", "").strip()
             location = request.form.get("location", "").strip()
+            phone = normalize_phone(request.form.get("phone", "").strip())
+            existing_phone = get_db().execute(
+                "SELECT phone FROM users WHERE id = ?",
+                (g.user["id"],),
+            ).fetchone()["phone"]
             if len(bio) > 400 or not location or len(location) > 100:
                 flash("Use a location up to 100 characters and a bio up to 400 characters.", "error")
+            elif phone and not re.fullmatch(r"\+[1-9]\d{7,14}", phone) and phone != normalize_phone(existing_phone):
+                flash("Enter a phone number in international format, such as +233XXXXXXXXX.", "error")
             else:
                 try:
                     avatar_path = save_image(request.files.get("avatar"))
@@ -461,19 +690,19 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 else:
                     if avatar_path:
                         get_db().execute(
-                            "UPDATE users SET bio = ?, location = ?, avatar_path = ? WHERE id = ?",
-                            (bio, location, avatar_path, g.user["id"]),
+                            "UPDATE users SET bio = ?, location = ?, phone = ?, avatar_path = ? WHERE id = ?",
+                            (bio, location, phone, avatar_path, g.user["id"]),
                         )
                     else:
                         get_db().execute(
-                            "UPDATE users SET bio = ?, location = ? WHERE id = ?",
-                            (bio, location, g.user["id"]),
+                            "UPDATE users SET bio = ?, location = ?, phone = ? WHERE id = ?",
+                            (bio, location, phone, g.user["id"]),
                         )
                     get_db().commit()
                     flash("Your profile has been updated.", "success")
                     return redirect(url_for("user_profile", username=g.user["username"]))
         profile = get_db().execute(
-            "SELECT username, first_name, last_name, location, avatar_path, bio FROM users WHERE id = ?",
+            "SELECT username, first_name, last_name, location, phone, avatar_path, bio FROM users WHERE id = ?",
             (g.user["id"],),
         ).fetchone()
         return render_template("profile_edit.html", profile=profile)
@@ -686,11 +915,25 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         if community is None:
             abort(404)
         membership = None
+        members = []
         if g.user:
             membership = get_db().execute(
                 "SELECT role FROM community_members WHERE community_id = ? AND user_id = ?",
                 (community["id"], g.user["id"]),
             ).fetchone()
+            if community["creator_id"] == g.user["id"]:
+                members = get_db().execute(
+                    """
+                    SELECT users.id, users.username, users.first_name, users.last_name,
+                           users.avatar_path, community_members.role
+                    FROM community_members
+                    JOIN users ON users.id = community_members.user_id
+                    WHERE community_members.community_id = ?
+                    ORDER BY CASE community_members.role WHEN 'admin' THEN 0 ELSE 1 END,
+                             users.username COLLATE NOCASE
+                    """,
+                    (community["id"],),
+                ).fetchall()
         group_messages = []
         if membership:
             group_messages = get_db().execute(
@@ -708,6 +951,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             "community_detail.html",
             community=community,
             membership=membership,
+            members=members,
             messages=group_messages,
         )
 
@@ -728,6 +972,83 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         )
         get_db().commit()
         flash("You joined the community.", "success")
+        return redirect(url_for("community_detail", slug=slug))
+
+    @app.post("/communities/<slug>/members")
+    def manage_community_members(slug: str):
+        if not g.user:
+            flash("Sign in to manage community members.", "error")
+            return redirect(url_for("signin"))
+        community = get_db().execute(
+            "SELECT id, creator_id FROM communities WHERE slug = ?",
+            (slug,),
+        ).fetchone()
+        if community is None:
+            abort(404)
+        if community["creator_id"] != g.user["id"]:
+            abort(403)
+
+        db = get_db()
+        action = request.form.get("action", "")
+        if action == "add":
+            username = request.form.get("username", "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{3,30}", username):
+                flash("Enter a valid Ebusua username (3–30 letters, numbers, dots, dashes, or underscores).", "error")
+            else:
+                user = db.execute(
+                    "SELECT id FROM users WHERE username = ? COLLATE NOCASE",
+                    (username,),
+                ).fetchone()
+                if user is None:
+                    flash("No Ebusua user has that username.", "error")
+                else:
+                    cursor = db.execute(
+                        """
+                        INSERT OR IGNORE INTO community_members (community_id, user_id, role)
+                        VALUES (?, ?, 'member')
+                        """,
+                        (community["id"], user["id"]),
+                    )
+                    db.commit()
+                    flash(
+                        f"@{username} added to the community."
+                        if cursor.rowcount
+                        else f"@{username} is already a community member.",
+                        "success",
+                    )
+        elif action == "remove":
+            try:
+                member_id = int(request.form.get("member_id", ""))
+            except ValueError:
+                member_id = 0
+            if member_id <= 0:
+                flash("Choose a valid member to remove.", "error")
+            elif member_id == community["creator_id"]:
+                flash("The community creator cannot be removed.", "error")
+            else:
+                member = db.execute(
+                    """
+                    SELECT role FROM community_members
+                    WHERE community_id = ? AND user_id = ?
+                    """,
+                    (community["id"], member_id),
+                ).fetchone()
+                if member is None:
+                    flash("That user is not a member of this community.", "error")
+                elif member["role"] != "member":
+                    flash("Only community members can be removed here.", "error")
+                else:
+                    db.execute(
+                        """
+                        DELETE FROM community_members
+                        WHERE community_id = ? AND user_id = ? AND role = 'member'
+                        """,
+                        (community["id"], member_id),
+                    )
+                    db.commit()
+                    flash("Member removed from the community.", "success")
+        else:
+            flash("Choose whether to add or remove a member.", "error")
         return redirect(url_for("community_detail", slug=slug))
 
     @app.post("/communities/<slug>/settings")
@@ -853,6 +1174,16 @@ def init_db(app: Flask) -> None:
             password_hash TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS password_reset_tokens_user
+            ON password_reset_tokens (user_id, id DESC);
         CREATE TABLE IF NOT EXISTS posts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER REFERENCES users (id) ON DELETE SET NULL,

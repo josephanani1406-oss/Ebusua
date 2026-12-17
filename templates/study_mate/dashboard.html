@@ -26,18 +26,19 @@
                 <div><span class="eyebrow">A new idea starts here</span><h2>Start a lesson</h2></div>
                 <span class="feature-icon icon-green" aria-hidden="true">✦</span>
             </div>
-            <form method="post" action="{{ url_for('study_mate.start_lesson') }}" class="study-form">
+            <form method="post" action="{{ url_for('study_mate.start_lesson') }}" class="study-form" data-ai-form>
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <div class="field"><label for="study-subject">Subject</label><select id="study-subject" name="subject" required>{% for key, label in subjects.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
                 <div class="field"><label for="study-level">Your learning level</label><select id="study-level" name="level" required>{% for key, label in levels.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
                 <div class="field"><label for="study-style">How do you like to learn?</label><select id="study-style" name="learning_style" required>{% for key, label in learning_styles.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
                 <div class="field study-topic-field"><label for="study-title">What would you like to learn?</label><input id="study-title" name="title" maxlength="120" placeholder="For example: fractions, writing a clear sentence..." required></div>
-                <button class="button button-primary study-start-button" type="submit">Learn with Mr. GREEN <span aria-hidden="true">→</span></button>
+                <button class="button button-primary study-start-button" type="submit" data-loading-label="Starting lesson…">Learn with Mr. GREEN <span aria-hidden="true">→</span></button>
+                <p class="study-ai-status" data-ai-status aria-live="polite" hidden>Mr. GREEN is preparing your lesson. This may take a moment.</p>
             </form>
-            {% if not ai_configured %}
-                <p class="study-setup-note" role="status">AI tutor setup is needed: add <code>STUDY_MATE_API_KEY</code> to the server environment to start AI lessons. No sample answers are shown.</p>
+            {% if ai_configured %}
+                <p class="study-setup-note">Lessons are private to your account. Lesson text is sent to xAI’s Grok service to generate responses; review xAI’s privacy terms.</p>
             {% else %}
-                <p class="study-setup-note">Lessons are private to your account. Lesson text is sent to the configured AI provider to generate responses; review that provider’s privacy terms.</p>
+                <p class="study-setup-note" role="status">AI tutor setup is needed: add <code>XAI_API_KEY</code> to the server environment to start AI lessons. No sample answers are shown.</p>
             {% endif %}
         </section>
 

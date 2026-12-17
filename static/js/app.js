@@ -17,6 +17,45 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    document.querySelectorAll("[data-copy-text]").forEach((button) => {
+        if (!(button instanceof HTMLButtonElement)) return;
+        button.addEventListener("click", async () => {
+            const text = button.getAttribute("data-copy-text") || "";
+            let copied = false;
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    copied = true;
+                } catch (_error) {
+                    copied = false;
+                }
+            }
+            if (!copied) {
+                const temporaryField = document.createElement("textarea");
+                temporaryField.value = text;
+                temporaryField.setAttribute("readonly", "");
+                temporaryField.setAttribute("aria-hidden", "true");
+                temporaryField.style.position = "fixed";
+                temporaryField.style.left = "-9999px";
+                temporaryField.style.opacity = "0";
+                document.body.append(temporaryField);
+                temporaryField.select();
+                try {
+                    copied = document.execCommand("copy");
+                } catch (_error) {
+                    copied = false;
+                }
+                temporaryField.remove();
+            }
+            const status = button.parentElement?.querySelector("[data-copy-status]");
+            if (status) {
+                status.textContent = copied
+                    ? "Copied to clipboard."
+                    : "Copy failed. Select the message and use your browser's copy command.";
+            }
+        });
+    });
+
     const signupForm = document.querySelector("[data-validate-passwords]");
     if (signupForm instanceof HTMLFormElement) {
         const password = signupForm.querySelector("#password");
@@ -33,6 +72,24 @@ document.addEventListener("DOMContentLoaded", () => {
             confirmation.addEventListener("input", validateMatch);
         }
     }
+
+    document.querySelectorAll("[data-ai-form]").forEach((form) => {
+        if (!(form instanceof HTMLFormElement)) return;
+        form.addEventListener("submit", (event) => {
+            const submitter = event.submitter;
+            const status = form.querySelector("[data-ai-status]");
+            if (status) status.hidden = false;
+            form.setAttribute("aria-busy", "true");
+            form.querySelectorAll('button[type="submit"]').forEach((button) => {
+                if (!(button instanceof HTMLButtonElement)) return;
+                button.disabled = true;
+            });
+            if (submitter instanceof HTMLButtonElement) {
+                const loadingLabel = submitter.getAttribute("data-loading-label");
+                if (loadingLabel) submitter.textContent = loadingLabel;
+            }
+        });
+    });
 
     const weatherWidget = document.querySelector("[data-weather-widget]");
     if (weatherWidget) {

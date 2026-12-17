@@ -76,18 +76,20 @@
                         <article class="study-message study-message-{{ message.role }}">
                             <strong>{{ "Mr. GREEN" if message.role == "teacher" else "You" }}</strong>
                             <p>{{ message.content }}</p>
+                            <div class="message-copy-row"><button class="message-copy-button" type="button" data-copy-text="{{ message.content }}">Copy message</button><span data-copy-status aria-live="polite"></span></div>
                             {% if message.role == "teacher" %}<button class="study-speak-button" type="button" data-speak="{{ message.content|e }}" aria-pressed="false">▶ Read aloud</button>{% endif %}
                         </article>
                     {% endfor %}
                 </div>
-                <form class="study-composer" method="post" action="{{ url_for('study_mate.lesson', lesson_id=lesson.id) }}">
+                <form class="study-composer" method="post" action="{{ url_for('study_mate.lesson', lesson_id=lesson.id) }}" data-ai-form>
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                     <label class="sr-only" for="study-question">Ask Mr. GREEN a question</label>
                     <textarea id="study-question" name="message" rows="3" maxlength="2000" placeholder="Ask a question, or tell me what feels difficult…" data-study-question></textarea>
                     <div class="study-composer-row">
-                        <button class="button button-primary" type="submit" name="action" value="ask">Ask Mr. GREEN <span aria-hidden="true">↗</span></button>
+                        <button class="button button-primary" type="submit" name="action" value="ask" data-loading-label="Thinking…">Ask Mr. GREEN <span aria-hidden="true">↗</span></button>
                         <button class="button button-outline button-small" type="button" data-voice-input aria-label="Start voice input">🎙 Speak</button>
                     </div>
+                    <p class="study-ai-status" data-ai-status aria-live="polite" hidden>Mr. GREEN is thinking. This may take a moment.</p>
                     <div class="study-teaching-tools" aria-label="Choose another explanation">
                         <span>Try another way:</span>
                         <button type="submit" name="action" value="simpler">Simpler</button>
