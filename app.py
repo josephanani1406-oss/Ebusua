@@ -20,6 +20,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_from_directory,
     session,
     url_for,
 )
@@ -72,11 +73,13 @@ def safe_next_url(target: str | None) -> str | None:
 
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app = Flask(__name__, instance_path=str(ROOT / "instance"))
+    render_hostname = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
-        DATABASE=str(Path(app.instance_path) / "ebusua.sqlite3"),
-        UPLOAD_FOLDER=str(ROOT / "static" / "uploads"),
-        PUBLIC_BASE_URL=os.environ.get("PUBLIC_BASE_URL", "").strip(),
+        DATABASE=os.environ.get("DATABASE", str(Path(app.instance_path) / "ebusua.sqlite3")),
+        UPLOAD_FOLDER=os.environ.get("UPLOAD_FOLDER", str(ROOT / "static" / "uploads")),
+        PUBLIC_BASE_URL=os.environ.get("PUBLIC_BASE_URL", "").strip()
+        or (f"https://{render_hostname}" if render_hostname else ""),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "").lower() == "true",
@@ -87,6 +90,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         app.config.update(test_config)
 
     os.makedirs(app.instance_path, exist_ok=True)
+    Path(app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
+    Path(app.config["UPLOAD_FOLDER"]).mkdir(parents=True, exist_ok=True)
     init_db(app)
 
     @app.before_request
@@ -144,6 +149,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             code=413,
             message=f"{_error.description} Please choose an image under 8 MB.",
         ), 413
+
+    @app.get("/static/uploads/<path:filename>")
+    def uploaded_file(filename: str):
+        return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
 
     @app.get("/")
     def home():

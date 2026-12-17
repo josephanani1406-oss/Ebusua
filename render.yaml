@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: ebusua-community
+    runtime: python
+    region: frankfurt
+    plan: 0.5c-512mb
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT app:app
+    healthCheckPath: /
+    disk:
+      name: ebusua-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE
+        value: /var/data/ebusua.sqlite3
+      - key: UPLOAD_FOLDER
+        value: /var/data/uploads
+      - key: SESSION_COOKIE_SECURE
+        value: "true"

@@ -56,6 +56,17 @@ class AccountRecoveryAndPlacesTests(unittest.TestCase):
     def csrf():
         return {"_csrf_token": "external-feature-csrf"}
 
+    def test_uploaded_images_are_served_from_configured_storage(self):
+        image_bytes = b"\x89PNG\r\n\x1a\npersistent-image"
+        image_path = os.path.join(self.app.config["UPLOAD_FOLDER"], "persistent.png")
+        with open(image_path, "wb") as image_file:
+            image_file.write(image_bytes)
+
+        response = self.client.get("/static/uploads/persistent.png")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, image_bytes)
+
     def test_signup_signin_and_logout_round_trip(self):
         response = self.client.post(
             "/signup",
